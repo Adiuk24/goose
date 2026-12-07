@@ -4733,14 +4733,15 @@ R"GSRT(/* Appends up to max bytes. On a read error, roll back the builder. */
 static int64_t gs_os_read_stream(FILE *f, int64_t max, gs_rref out) {
     int64_t len = out.hdr->len;
     uint8_t *top = out.stk->top;
-    uint8_t buf[65536];
     int64_t got = 0;
     while (got < max) {
+        /* Straight to where the bytes go, as gs_bld_append would put them. */
         int64_t left = max - got;
-        size_t want = left < (int64_t)sizeof buf ? (size_t)left : sizeof buf;
-        size_t n = fread(buf, 1, want, f);
+        size_t want = left < (1 << 20) ? (size_t)left : (size_t)(1 << 20);
+        size_t n = fread(out.stk->top, 1, want, f);
         if (n == 0) break;
-        gs_bld_append(out, buf, (int64_t)n);
+        out.stk->top += n;
+        out.hdr->len += (int64_t)n;
         got += (int64_t)n;
     }
     if (ferror(f)) {
