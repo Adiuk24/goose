@@ -146,6 +146,13 @@ static int64_t gs_os_read_stream(FILE *f, int64_t max, gs_rref out) {
         /* Straight to where the bytes go, as gs_bld_append would put them. */
         int64_t left = max - got;
         size_t want = left < (1 << 20) ? (size_t)left : (size_t)(1 << 20);
+#ifdef _WIN32
+        /* The data stack is reserved and committed on first touch by the fault
+           handler, but ReadFile into an uncommitted page fails (ERROR_NOACCESS)
+           instead of faulting. Touch each page first, as memcpy would. */
+        for (size_t o = 0; o < want; o += 4096) ((volatile uint8_t *)out.stk->top)[o] = 0;
+        if (want) ((volatile uint8_t *)out.stk->top)[want - 1] = 0;
+#endif
         size_t n = fread(out.stk->top, 1, want, f);
         if (n == 0) break;
         out.stk->top += n;
