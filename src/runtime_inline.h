@@ -4744,10 +4744,12 @@ static int64_t gs_os_read_stream(FILE *f, int64_t max, gs_rref out) {
            instead of faulting. Touch each page first, as memcpy would, but only
            as far as the file has bytes left, so a small read near the end of
            the stack does not hit the overflow guard. */
-        {
+        if (GetFileType((HANDLE)_get_osfhandle(_fileno(f))) == FILE_TYPE_DISK) {
             int64_t rest = _filelengthi64(_fileno(f)) - _ftelli64(f);
-            if (rest == 0) break; /* at end of file (a pipe reports -1 and reads on) */
+            if (rest == 0) break; /* at end of the file */
             if (rest > 0 && (int64_t)want > rest) want = (size_t)rest;
+        } else if (want > 65536) {
+            want = 65536; /* a pipe's length is only what is waiting now: read on, 64 KB at a time as before */
         }
         for (size_t o = 0; o < want; o += 4096) ((volatile uint8_t *)out.stk->top)[o] = 0;
         if (want) ((volatile uint8_t *)out.stk->top)[want - 1] = 0;
