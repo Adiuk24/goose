@@ -149,7 +149,14 @@ static int64_t gs_os_read_stream(FILE *f, int64_t max, gs_rref out) {
 #ifdef _WIN32
         /* The data stack is reserved and committed on first touch by the fault
            handler, but ReadFile into an uncommitted page fails (ERROR_NOACCESS)
-           instead of faulting. Touch each page first, as memcpy would. */
+           instead of faulting. Touch each page first, as memcpy would, but only
+           as far as the file has bytes left, so a small read near the end of
+           the stack does not hit the overflow guard. */
+        {
+            int64_t rest = _filelengthi64(_fileno(f)) - _ftelli64(f);
+            if (rest == 0) break; /* at end of file (a pipe reports -1 and reads on) */
+            if (rest > 0 && (int64_t)want > rest) want = (size_t)rest;
+        }
         for (size_t o = 0; o < want; o += 4096) ((volatile uint8_t *)out.stk->top)[o] = 0;
         if (want) ((volatile uint8_t *)out.stk->top)[want - 1] = 0;
 #endif
